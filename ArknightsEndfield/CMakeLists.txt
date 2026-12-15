@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ArknightsEndfieldLaunchBridge VERSION 1.0.0 LANGUAGES CXX RC)
+project(ArknightsEndfieldLaunchBridge VERSION 1.1.0 LANGUAGES CXX RC)
 function(configure_native target)
   target_compile_features(${target} PRIVATE cxx_std_20)
   target_compile_definitions(${target} PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)

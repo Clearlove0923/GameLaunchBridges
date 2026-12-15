@@ -32,7 +32,7 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr wchar_t ProductName[] = L"ArknightsEndfieldLaunchBridge";
-constexpr wchar_t Version[] = L"1.0.0";
+constexpr wchar_t Version[] = L"1.1.0";
 
 std::wstring Trim(std::wstring value) {
     const auto first = value.find_first_not_of(L" \t\r\n");
@@ -227,7 +227,7 @@ std::wstring IniString(const fs::path& path, const wchar_t* section, const wchar
 struct Configuration {
     fs::path source;
     std::wstring gameFile=L"Endfield.exe", launcherFile=L"Launcher.exe", runtimeFile=L"Games.exe";
-    std::wstring launcherProduct=L"鹰角", gameCode=L"endfield", uiVersion=L"1.6.";
+    std::wstring launcherProduct=L"鹰角", gameCode=L"endfield", uiVersion=L"1.6.;1.7.4.";
     std::wstring arguments=L"--game=endfield --reason=4";
     std::vector<std::wstring> gameCandidates{L"Arknights Endfield/Endfield.exe",L"Endfield.exe"};
     std::vector<std::wstring> excluded{L"Backup",L"Backups",L"Downloads",L"Temp",L"Cache",L"$RECYCLE.BIN",L".git",L"tests",L"tools",L"src",L"Windows",L"node_modules"};
@@ -506,7 +506,10 @@ bool HasForeignChild(DWORD pid,const fs::path& root) {
     return false;
 }
 bool MayForceClose(bool identity,bool game,bool foreign,bool enabled){return identity&&!game&&!foreign&&enabled;}
-bool UiVersionMatches(const std::wstring& actual,const std::wstring& prefix){return !prefix.empty()&&actual.rfind(prefix,0)==0;}
+bool UiVersionMatches(const std::wstring& actual,const std::wstring& prefixes){
+    for(const auto& prefix:Split(prefixes,L';'))if(!prefix.empty()&&actual.rfind(prefix,0)==0)return true;
+    return false;
+}
 bool Yellow(COLORREF c){return c!=CLR_INVALID&&GetRValue(c)>=200&&GetGValue(c)>=180&&GetBValue(c)<=90;}
 bool YellowButton(HWND window,int x,int y) {
     HDC dc=GetDC(window);if(!dc)return false;int yes=0;for(int dx:{-35,-25,-15,15,25,35})if(Yellow(GetPixel(dc,x+dx,y-12)))++yes;ReleaseDC(window,dc);return yes>=4;
@@ -578,7 +581,9 @@ void TriggerOfficial(const Installation& install,const Configuration& c,WindowSe
                 if(state=="start_game") {
                     const auto current=ProcessPath(window->pid);
                     if(!current||_wcsicmp(current->c_str(),window->path.c_str())!=0)throw BridgeError(8,"Official launcher identity changed");
-                    if(!UiVersionMatches(FileProperty(window->path,L"FileVersion"),c.uiVersion))throw BridgeError(8,"Unverified launcher UI version; update UiVersionPrefix and button ratios only after checking UI");
+                    const auto actualVersion=FileProperty(window->path,L"FileVersion");
+                    log.Info(L"launcher.ui_version",L"actual="+actualVersion+L" allowedPrefixes="+c.uiVersion);
+                    if(!UiVersionMatches(actualVersion,c.uiVersion))throw BridgeError(8,"Unverified launcher UI version: "+Utf8(actualVersion)+"; update UiVersionPrefix and button ratios only after checking UI");
                     if(!c.hidden){ShowWindow(window->handle,SW_RESTORE);SetForegroundWindow(window->handle);Sleep(300);}
                     const auto popup=GetWindow(window->handle,GW_ENABLEDPOPUP);
                     if((popup&&popup!=window->handle)||(!c.hidden&&GetForegroundWindow()!=window->handle)){Sleep(500);continue;}

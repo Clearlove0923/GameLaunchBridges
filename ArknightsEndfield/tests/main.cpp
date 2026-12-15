@@ -42,6 +42,10 @@ int wmain(int argc,wchar_t** argv){
         Check(MayForceClose(true,false,false,true),"close allowed");
         Check(!MayForceClose(false,false,false,true)&&!MayForceClose(true,true,false,true)&&!MayForceClose(true,false,true,true)&&!MayForceClose(true,false,false,false),"close guards");
         Check(UiVersionMatches(L"1.6.0.1604",L"1.6.")&&!UiVersionMatches(L"1.7.0",L"1.6."),"version gate");
+        Check(UiVersionMatches(L"1.7.4.1704",Configuration{}.uiVersion),"launcher 1.7.4 regression");
+        Check(UiVersionMatches(L"1.6.0.1604",Configuration{}.uiVersion),"retain launcher 1.6 support");
+        Check(!UiVersionMatches(L"1.7.5.1800",Configuration{}.uiVersion)&&!UiVersionMatches(L"1.8.0",Configuration{}.uiVersion),"unknown UI remains blocked");
+        Check(!UiVersionMatches(L"9.0",L";1.6.;;")&&!UiVersionMatches(L"1.7.4.1704",L"1.6."),"empty prefix and explicit override remain restrictive");
         Check(Yellow(RGB(255,220,20))&&!Yellow(RGB(10,10,10))&&!Yellow(CLR_INVALID),"pixel gate");
         const auto root=ExecutablePath().parent_path()/L"fixtures"/std::to_wstring(GetCurrentProcessId());
         fs::create_directories(root);Configuration c;

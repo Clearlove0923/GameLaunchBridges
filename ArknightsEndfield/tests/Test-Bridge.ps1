@@ -1,4 +1,4 @@
-﻿param([string] $ProjectRoot = (Split-Path $PSScriptRoot -Parent), [string] $PublishedDirectory)
+param([string] $ProjectRoot = (Split-Path $PSScriptRoot -Parent), [string] $PublishedDirectory)
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
 if (!$PublishedDirectory) { $PublishedDirectory = Join-Path $ProjectRoot 'Release' }
@@ -7,7 +7,7 @@ $native = Join-Path $ProjectRoot 'build/native-x64'
 & (Join-Path $native 'Release/ArknightsEndfieldLaunchBridgeTests.exe') (Join-Path $native 'fixture/Release/Endfield.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Native regression failed.' }
 if (@(Get-ChildItem -LiteralPath $PublishedDirectory -File).Count -ne 1) { throw 'Expected one standalone EXE.' }
-if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.0.0') { throw 'Version mismatch.' }
+if ((Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne '1.1.0') { throw 'Version mismatch.' }
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 $toolset = (Get-Content (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
