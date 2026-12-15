@@ -12,6 +12,12 @@ void TestState(){
     const std::string web="[thread 42] cwdmb OnJsBridgeConnected\n[thread 42] cwdmb OnRecvWebPageLoaded\n";
     Check(ParseState(header+ready,42,L"endfield")=="web_ui_pending","web gate");
     Check(ParseState(header+ready+web,42,L"endfield")=="start_game","ready");
+    const std::string download="[thread 42] cwdmb OnMainBtnStateInfoChanged info:strUUID:abc, strState:download_game,\n";
+    Check(ParseState(header+download,42,L"endfield")=="web_ui_pending","cold start download before web is provisional");
+    Check(ParseState(header+download+ready+web,42,L"endfield")=="start_game","cold start download to ready regression");
+    Check(ParseState(header+download+web,42,L"endfield")=="download_game","real download after web remains blocked");
+    Check(ParseState(header+ready+web+download,42,L"endfield")=="download_game","late download invalidates ready");
+    Check(ParseState(header+ready+web+download+ready,42,L"endfield")=="start_game","user work completion can return to ready");
     Check(ParseState(header+ready,42,L"endfield",false)=="start_game","visible gate");
     Check(ParseState(header+ready+web,43,L"endfield")=="session_missing","thread isolation");
     Check(ParseState(header+ready+web+header,42,L"endfield")=="state_pending","new session invalidates old ready");

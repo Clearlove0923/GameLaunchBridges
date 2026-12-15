@@ -32,7 +32,7 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr wchar_t ProductName[] = L"ArknightsEndfieldLaunchBridge";
-constexpr wchar_t Version[] = L"1.1.0";
+constexpr wchar_t Version[] = L"1.2.0";
 
 std::wstring Trim(std::wstring value) {
     const auto first = value.find_first_not_of(L" \t\r\n");
@@ -459,7 +459,9 @@ std::string ParseState(const std::string& text,DWORD thread,const std::wstring& 
                 if(line.find(marker)==std::string::npos)state="not_ready";
         }
     }
-    return state=="start_game"&&requireWeb&&(!connected||!loaded)?"web_ui_pending":state;
+    // Initial install/download states can precede installation discovery. Do not
+    // expose them as actionable until this session's web UI is initialized.
+    return state!="session_missing"&&state!="state_pending"&&requireWeb&&(!connected||!loaded)?"web_ui_pending":state;
 }
 std::pair<std::string,fs::path> ReadOfficialState(DWORD thread,const Configuration& c) {
     const auto base=LocalLow()/L"Hypergryph";if(!fs::is_directory(base))return {"log_missing",{}};
@@ -568,7 +570,7 @@ public:
 void TriggerOfficial(const Installation& install,const Configuration& c,WindowSession& session,Logger& log) {
     log.Info(L"launcher.start",L"path="+install.launcher.wstring()+L" cwd="+install.launcher.parent_path().wstring()+L" arguments="+(c.arguments==L"--game=endfield --reason=4"?c.arguments:L"<custom-arguments-redacted>")+L" graphics=official_launcher");
     auto entry=StartProcess(install.launcher,c.arguments,install.launcher.parent_path(),c.hidden);
-    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(c.readyTimeout);std::string last;
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(c.readyTimeout);std::string last,lastUserAction;
     try {
         while(std::chrono::steady_clock::now()<deadline) {
             session.Check();
@@ -577,7 +579,12 @@ void TriggerOfficial(const Installation& install,const Configuration& c,WindowSe
             if(window) {
                 auto [state,path]=ReadOfficialState(window->thread,c);
                 if(state!=last){last=state;log.Info(L"launcher.waiting",L"pid="+std::to_wstring(window->pid)+L" uiThread="+std::to_wstring(window->thread)+L" state="+Widen(state));}
-                if(state=="need_login"||state=="need_purchase"||state=="update_game"||state=="download_game"||state=="download_except"||state=="game_service_stopped")throw BridgeError(8,"Official launcher needs user action: "+state);
+                if(state=="need_login"||state=="need_purchase"||state=="update_game"||state=="download_game"||state=="download_except"||state=="game_service_stopped") {
+                    // Keep observing the latest state: startup discovery can
+                    // briefly report download_game even with an installed game.
+                    // Actual user work remains in the official launcher.
+                    if(state!=lastUserAction){session.Restore();log.Info(L"launcher.user_action",L"state="+Widen(state)+L" window=restored waiting_for_latest_state");lastUserAction=state;}
+                } else lastUserAction.clear();
                 if(state=="start_game") {
                     const auto current=ProcessPath(window->pid);
                     if(!current||_wcsicmp(current->c_str(),window->path.c_str())!=0)throw BridgeError(8,"Official launcher identity changed");

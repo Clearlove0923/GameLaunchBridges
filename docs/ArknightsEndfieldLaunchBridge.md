@@ -1,7 +1,15 @@
-# Arknights Endfield LaunchBridge v1.1 实现原理
+# Arknights Endfield LaunchBridge v1.2 实现原理
 
-当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.1（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.1) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.1)）。历史原型验证与当前 C++ 实机结论分开记录。
+当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.2（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.2) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.2)）。历史原型验证与当前 C++ 实机结论分开记录。
 
+
+## v1.2 冷启动状态修复（2026-12-15，UTC+08:00）
+
+实机日志确认 v1.1 冷启动在 21:18:37.611 收到 download_game，28ms 后已转为 start_game，网页连接/加载稍后完成；v1.1 在安装识别中间态立即退出。v1.2 对当前会话的所有有效按钮状态应用网页就绪门槛，初始化完成前只等待。网页完成后若确实需要下载、更新、登录等操作，恢复官方窗口、记录 launcher.user_action，并在 ReadyTimeoutSeconds（默认 300 秒）的剩余时间内继续观察最新状态。只有最新状态完整满足 start_game 条件才点击；真实下载/登录等状态不被当作可开始，不自动下载、登录或跳过检查。超时仍报错并显示最后状态。
+
+自动确认：Release x64、56 项原生回归及单文件/依赖、官方图标、路径发现、日志位置、七天保留、错误堆栈检查通过；增加冷启动 download_game→start_game、网页前临时状态、网页后真实下载与就绪回退样本。
+
+实机确认：本机 1.7.4.1704 官方启动器已关闭后，由 v1.2 重新启动；21:21:01 日志记录当前会话就绪、一次官方按钮触发和本体出现，用户确认进入可操作画面；退出码 0、防抖 10058ms，官方启动器清理和内外桥接实例退出均为 0。Steam 状态/时长、语音及其他渠道未新增验证。
 
 ## v1.1 启动器兼容修复（2026-12-15，UTC+08:00）
 
@@ -41,7 +49,7 @@
 
 原始桥接实例通过 runas 提权启动自身并等待子实例退出；提权后使用每安装范围互斥锁避免重复启动。先启动窗口管理线程，再调用真实官方入口，保留官方 SDK/检查流程。每 20ms 检查并隐藏已核对路径的 Qt 主窗口，保留真实官方托盘，不处理 UAC 窗口；短暂首帧闪现仍可能发生。
 
-根据当前线程/UUID 就绪状态等待，而非固定休眠后盲目点击。触发前重新确认进程路径、UI 文件版本前缀（默认 `1.6.;1.7.4.`，分号分隔已验证前缀）、客户区尺寸与比例、阻挡弹窗及最新状态；按本机实测相对坐标 0.835/0.866 发送一次窗口按钮消息。隐藏模式不要求前台或采样其他桌面窗口；可见诊断模式要求前台及按钮黄色像素。需要登录、下载、更新或出现错误时恢复官方窗口并停止自动操作。C++ 版本启动已由用户实机确认正常；其他 UI 布局仍需分别验证。
+根据当前线程/UUID 就绪状态等待，而非固定休眠后盲目点击。触发前重新确认进程路径、UI 文件版本前缀（默认 `1.6.;1.7.4.`，分号分隔已验证前缀）、客户区尺寸与比例、阻挡弹窗及最新状态；按本机实测相对坐标 0.835/0.866 发送一次窗口按钮消息。隐藏模式不要求前台或采样其他桌面窗口；可见诊断模式要求前台及按钮黄色像素。需要登录、下载、更新时恢复官方窗口，在就绪超时的剩余时间内继续观察；完成后重新核对最新状态，只有 start_game 完整满足条件才触发。初始化未完成的按钮状态不作为人工操作结论。超时或其他错误时恢复官方窗口并停止自动操作。C++ 版本启动已由用户实机确认正常；其他 UI 布局仍需分别验证。
 
 ### Steam 尾随与退出
 
@@ -73,4 +81,4 @@
 
 [源码](../ArknightsEndfield/src/main.cpp) · [资源/图标](../ArknightsEndfield/src/app.rc) · [示例配置](../ArknightsEndfield/examples/ArknightsEndfieldLaunchBridge.ini) · [构建](../ArknightsEndfield/build.ps1) · [固定测试](../ArknightsEndfield/tests/Test-Bridge.ps1) · [使用说明](../ArknightsEndfield/README.md)。旧 C# 桥接器、Capture 与测试实现已移除，终末地后续仅使用 C++ 开发和维护。
 
-正式版本 v1.1，标签 `ArknightsEndfield-v1.1`，附件 `ArknightsEndfieldLaunchBridge_v1.1.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。
+正式版本 v1.2，标签 `ArknightsEndfield-v1.2`，附件 `ArknightsEndfieldLaunchBridge_v1.2.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。
