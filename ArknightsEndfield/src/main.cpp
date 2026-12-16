@@ -440,18 +440,25 @@ fs::path LocalLow() {
 }
 std::string ParseState(const std::string& text,DWORD thread,const std::wstring& gameCode,bool requireWeb=true) {
     std::istringstream input(text);std::string line,uuid,state="session_missing";
-    bool connected=false,loaded=false;
+    bool connected=false,loaded=false,buttonEnabled=false;
     const auto tag="[thread "+std::to_string(thread)+"]";
     const auto header="csc PrintConfig item:strProjectName: "+Utf8(gameCode)+",";
     const std::regex id(R"(strGameUUID:\s*([^,\s]+))"), status(R"(strState:([a-z_]+))");
     while(std::getline(input,line)) {
         if(line.find(tag)==std::string::npos)continue;
         if(line.find(header)!=std::string::npos) {
-            std::smatch m;uuid=std::regex_search(line,m,id)?m[1].str():"";state="state_pending";connected=loaded=false;
+            std::smatch m;uuid=std::regex_search(line,m,id)?m[1].str():"";state="state_pending";connected=loaded=buttonEnabled=false;
         }
         if(uuid.empty())continue;
         if(line.find("cwdmb OnJsBridgeConnected")!=std::string::npos)connected=true;
         if(line.find("cwdmb OnRecvWebPageLoaded")!=std::string::npos)loaded=true;
+        // start_game describes the action, not whether the button is clickable.
+        // Track the latest native button state for this game and launcher session.
+        if(line.find("cvwg _EnableMainBtn m_strUUId:"+uuid+",")!=std::string::npos) {
+            const std::regex disabled(R"(m_mainBtnDataCache\.bBtnDisabled:(true|false|1|0)(?:[,\s]|$))");
+            std::smatch m;
+            buttonEnabled=std::regex_search(line,m,disabled)&&(m[1]=="false"||m[1]=="0");
+        }
         if(line.find("cwdmb OnMainBtnStateInfoChanged info:strUUID:"+uuid+",")==std::string::npos)continue;
         std::smatch m;state=std::regex_search(line,m,status)?m[1].str():"state_pending";
         if(state=="start_game") {
@@ -461,7 +468,9 @@ std::string ParseState(const std::string& text,DWORD thread,const std::wstring& 
     }
     // Initial install/download states can precede installation discovery. Do not
     // expose them as actionable until this session's web UI is initialized.
-    return state!="session_missing"&&state!="state_pending"&&requireWeb&&(!connected||!loaded)?"web_ui_pending":state;
+    if(state!="session_missing"&&state!="state_pending"&&requireWeb&&(!connected||!loaded))return "web_ui_pending";
+    if(state=="start_game"&&!buttonEnabled)return "main_button_pending";
+    return state;
 }
 std::pair<std::string,fs::path> ReadOfficialState(DWORD thread,const Configuration& c) {
     const auto base=LocalLow()/L"Hypergryph";if(!fs::is_directory(base))return {"log_missing",{}};
