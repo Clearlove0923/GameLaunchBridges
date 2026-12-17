@@ -1,7 +1,17 @@
-# Arknights Endfield LaunchBridge v1.2 实现原理
+# Arknights Endfield LaunchBridge v1.3 实现原理
 
-当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.2（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.2) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.2)）。历史原型验证与当前 C++ 实机结论分开记录。
+当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.3（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.3) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.3)）。历史原型验证与当前 C++ 实机结论分开记录。
 
+
+## v1.3 按钮就绪修复（2026-12-17，UTC+08:00）
+
+合并 [PR #2](https://github.com/Clearlove0923/GameLaunchBridges/pull/2)，保留贡献者 dcx07 的提交。官方 start_game 是按钮动作类型，不代表按钮已可点击；作者报告冷启动时开始消息被 bBtnDisabled:1 拒绝，随后按钮启用但桥接器已进入本体等待，最终超时。
+
+当前会话、UI 线程、游戏 UUID 对应的 `_EnableMainBtn` / `m_mainBtnDataCache.bBtnDisabled` 必须明确为 false 或 0 才允许返回 start_game。未观察到启用或最新记录为禁用时返回 main_button_pending，在原就绪期限内继续等待；新会话清除旧启用，后续禁用撤销就绪。可见诊断模式同样要求按钮启用。原网页/资源检查、版本、路径身份和单次官方按钮触发条件保留，不重试盲点、不绕过认证。
+
+自动确认：Release x64、65 项原生回归和单文件/系统依赖、官方图标、路径发现、日志位置、七天保留、异常堆栈通过。新增脱敏的本机 1.7.4 事件顺序回放；该样本仅投影必要字段，线程/UUID 规范化，头部为测试支架，不是原始日志副本。贡献者报告的五项日志回放不作为本仓库已执行结论。
+
+兼容边界：本机官方运行时 1.7.4.1704 已有此按钮日志。配置仍保留 1.6. 前缀，但新按钮日志要求在 1.6.x 的兼容性尚未复验；若缺失记录，将保持 main_button_pending 到超时，不保证旧版本可用。Steam 在线/时长、声音/语音、其他渠道未新增验证。
 
 ## v1.2 冷启动状态修复（2026-12-15，UTC+08:00）
 
@@ -35,7 +45,7 @@
 - 未勾选 DX11 时只称“官方默认模式”，不将重新编译着色器或用户选项名称单独当作 DX12 证据。桥接器不管理图形接口或游戏参数。
 - 反作弊/登录上下文由官方链负责，桥接器不修改官方 EXE、配置或反作弊组件。已有观察不能证明所有渠道、登录/语音或反作弊场景通用。
 
-官方就绪日志位于 LocalLow/Hypergryph 下有限目录中的 `logs/games.log`。按已核对运行时窗口的 UI 线程筛选，从最新 `csc PrintConfig` 中匹配 endfield 和 UUID；只接受此会话/UUID 最新 `OnMainBtnStateInfoChanged`。状态必须为 `start_game`，且查询已完成、无需登录/购买、服务未停用、未处于准备启动。隐藏模式额外要求本会话的 `OnJsBridgeConnected` 与 `OnRecvWebPageLoaded`。进入新会话即清除旧状态。
+官方就绪日志位于 LocalLow/Hypergryph 下有限目录中的 `logs/games.log`。按已核对运行时窗口的 UI 线程筛选，从最新 `csc PrintConfig` 中匹配 endfield 和 UUID；只接受此会话/UUID 最新 `OnMainBtnStateInfoChanged`。另须本会话/UUID 的最新原生按钮状态明确启用；否则返回 `main_button_pending`。状态必须为 `start_game`，且查询已完成、无需登录/购买、服务未停用、未处于准备启动。隐藏模式额外要求本会话的 `OnJsBridgeConnected` 与 `OnRecvWebPageLoaded`。进入新会话即清除旧状态。
 
 ## 桥接器原理
 
@@ -81,4 +91,4 @@
 
 [源码](../ArknightsEndfield/src/main.cpp) · [资源/图标](../ArknightsEndfield/src/app.rc) · [示例配置](../ArknightsEndfield/examples/ArknightsEndfieldLaunchBridge.ini) · [构建](../ArknightsEndfield/build.ps1) · [固定测试](../ArknightsEndfield/tests/Test-Bridge.ps1) · [使用说明](../ArknightsEndfield/README.md)。旧 C# 桥接器、Capture 与测试实现已移除，终末地后续仅使用 C++ 开发和维护。
 
-正式版本 v1.2，标签 `ArknightsEndfield-v1.2`，附件 `ArknightsEndfieldLaunchBridge_v1.2.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。
+正式版本 v1.3，标签 `ArknightsEndfield-v1.3`，附件 `ArknightsEndfieldLaunchBridge_v1.3.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。

@@ -1,7 +1,17 @@
 # 明日方舟：终末地 LaunchBridge
 
-当前版本 **v1.2（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.2) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.2)），C++20 原生 Windows x64**。发布程序为单文件 `Release/ArknightsEndfieldLaunchBridge.exe`，静态链接 MSVC 运行库，仅依赖 Windows 系统 DLL，无需安装 .NET 或 VC++ 运行库。采用官方游戏多尺寸图标。
+当前版本 **v1.3（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.3) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.3)），C++20 原生 Windows x64**。发布程序为单文件 `Release/ArknightsEndfieldLaunchBridge.exe`，静态链接 MSVC 运行库，仅依赖 Windows 系统 DLL，无需安装 .NET 或 VC++ 运行库。采用官方游戏多尺寸图标。
 
+
+## v1.3 按钮就绪修复（2026-12-17，UTC+08:00）
+
+合并 [PR #2](https://github.com/Clearlove0923/GameLaunchBridges/pull/2)，保留贡献者 dcx07 的提交。官方 start_game 是按钮动作类型，不代表按钮已可点击；作者报告冷启动时开始消息被 bBtnDisabled:1 拒绝，随后按钮启用但桥接器已进入本体等待，最终超时。
+
+当前会话、UI 线程、游戏 UUID 对应的 `_EnableMainBtn` / `m_mainBtnDataCache.bBtnDisabled` 必须明确为 false 或 0 才允许返回 start_game。未观察到启用或最新记录为禁用时返回 main_button_pending，在原就绪期限内继续等待；新会话清除旧启用，后续禁用撤销就绪。可见诊断模式同样要求按钮启用。原网页/资源检查、版本、路径身份和单次官方按钮触发条件保留，不重试盲点、不绕过认证。
+
+自动确认：Release x64、65 项原生回归和单文件/系统依赖、官方图标、路径发现、日志位置、七天保留、异常堆栈通过。新增脱敏的本机 1.7.4 事件顺序回放；该样本仅投影必要字段，线程/UUID 规范化，头部为测试支架，不是原始日志副本。贡献者报告的五项日志回放不作为本仓库已执行结论。
+
+兼容边界：本机官方运行时 1.7.4.1704 已有此按钮日志。配置仍保留 1.6. 前缀，但新按钮日志要求在 1.6.x 的兼容性尚未复验；若缺失记录，将保持 main_button_pending 到超时，不保证旧版本可用。Steam 在线/时长、声音/语音、其他渠道未新增验证。
 
 ## v1.2 冷启动状态修复（2026-12-15，UTC+08:00）
 
@@ -24,7 +34,7 @@
 1. 先用官方鹰角启动器完成安装、更新和登录。
 2. 在官方启动器设置是否勾选 DX11，桥接器沿用此设置。不勾选时使用官方默认模式，现有证据不足以将默认模式写成已确认 DX12。
 3. 将 EXE 放在终末地安装范围内，或通过 `--install-root "安装目录"` 指定范围。运行后接受 UAC；原始实例等待提权实例退出。
-4. 桥接器调用官方入口，后台抑制主窗口、保留官方托盘。等待终末地当前日志会话资源检查与网页接口就绪，然后向官方窗口发送一次开始按钮消息。需要登录、更新等人工操作时恢复官方界面，在剩余就绪超时内继续等待；完成后重新核对最新状态，超时才报错。
+4. 桥接器调用官方入口，后台抑制主窗口、保留官方托盘。等待终末地当前日志会话资源检查、网页接口及按钮启用均就绪，然后向官方窗口发送一次开始按钮消息。需要登录、更新等人工操作时恢复官方界面，在剩余就绪超时内继续等待；完成后重新核对最新状态，超时才报错。
 5. 本体消失后默认等待 10 秒，再向启动器发送关闭请求。5 秒后仍留在托盘时，重新核对保留句柄、完整路径及其他游戏子进程，再结束对应官方 Games 进程；不结束游戏、反作弊或整个进程树。
 
 2026-10-15 用户已实机确认 C++ 版本启动正常。历史原型已确认进入游戏、仅保留托盘和退出清理；当时 C++ 版本的托盘与退出清理未单独追加完整复测记录；2026-12-15 已补充本机 v1.1 的退出清理日志验证，Steam 生命周期、语音及其他渠道仍未验证。窗口首次创建时仍存在短暂闪现的可能。
@@ -54,4 +64,4 @@ CMake 使用 C++20、Release x64、静态 MSVC 运行库。通过 `build.ps1 -Ga
 
 终末地旧 C# 桥接器、Capture 与测试源码已移除，后续仅维护 C++ 实现。历史 Capture 的跨盘采集范围问题不属于当前发布 EXE。
 
-正式版本从 v1.1 独立计数，标签 `ArknightsEndfield-v1.2`，附件 `ArknightsEndfieldLaunchBridge_v1.2.exe`。此前 C# 实验编号不作为正式发布版本。
+正式版本从 v1.1 独立计数，标签 `ArknightsEndfield-v1.3`，附件 `ArknightsEndfieldLaunchBridge_v1.3.exe`。此前 C# 实验编号不作为正式发布版本。

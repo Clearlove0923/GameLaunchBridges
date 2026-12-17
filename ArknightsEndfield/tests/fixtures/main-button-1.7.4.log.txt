@@ -1,0 +1,7 @@
+[12-15 21:21:00.490] [thread 42] csc PrintConfig item:strProjectName: endfield, strGameUUID: abc,
+[12-15 21:21:00.492] [thread 42] cvwg _EnableMainBtn m_strUUId:abc, m_mainBtnDataCache.bBtnDisabled:true,
+[12-15 21:21:00.492] [thread 42] cwdmb OnMainBtnStateInfoChanged info:strUUID:abc, strState:download_game,
+[12-15 21:21:00.522] [thread 42] cwdmb OnMainBtnStateInfoChanged info:strUUID:abc, strState:start_game, bQueryLatestGameInfoResult:1, bGameServiceStopped:0, bNeedLogin:0, bNeedPurchase:0, bPreparingStartGame:0
+[12-15 21:21:00.584] [thread 42] cvwg _EnableMainBtn m_strUUId:abc, m_mainBtnDataCache.bBtnDisabled:false,
+[12-15 21:21:00.706] [thread 42] cwdmb OnJsBridgeConnected
+[12-15 21:21:00.726] [thread 42] cwdmb OnRecvWebPageLoaded
