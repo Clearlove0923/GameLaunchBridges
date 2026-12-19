@@ -94,7 +94,7 @@ flowchart LR
 
 桥接器以隐藏窗口方式创建官方入口，并只接受进程完整路径与发现结果一致的 `NTEGame.exe`。Qt 主窗口按本次启动器 PID、顶层窗口尺寸和 `QWindowOwnDC` 类名识别；窗口抑制线程在运行期间持续隐藏它，避免启动和游戏退出时界面弹出。
 
-资源就绪判断读取官方 `NTEGame.log`，从最后一个 `Log Init` 会话向后核对启动参数和 `Process ID`，确保完成标记属于本次启动器而不是旧日志。默认要求 `_setLocalResChecked] 0->1` 与 `onGameElementUpdateFinished] all ready` 两个标记同时出现，不能只凭本地资源检查完成就触发游戏。
+资源就绪判断读取官方 `NTEGame.log`，从最后一个 `Log Init` 会话向后核对启动参数和 `Process ID`，确保完成标记属于本次启动器而不是旧日志。默认要求 `_setLocalResChecked] 0->1` 与 `onGameElementUpdateFinished] all ready` 两个标记同时出现，不能只凭本地资源检查完成就触发游戏。完成标记尚未出现时，还会解析本次会话中 `patcherVersionInfoGetted` 行的 `本地版本 --> 远程版本`：两侧版本号均非空且不一致即判定为待更新资源，立即抛出 `Game update is pending (x -> y)` 并触发失败恢复流程。
 
 确认就绪后，程序先递归检查 MSAA 无障碍树并调用名称为“开始游戏”或“开始”的控件；若官方 Qt 界面没有暴露可调用控件，则向主窗口客户区的配置比例位置发送点击消息。只有在点击后发现新的、完整路径匹配的 `HTGame.exe`，启动才算成功。
 
@@ -148,3 +148,11 @@ Steam 启动项可使用：
 不结束游戏、官方启动器或更新任务。若官方启动器仍隐藏，新进程按完整路径附着；再次失败时请求恢复窗口。若游戏已经运行，新进程按完整路径跟踪至游戏消失并完成退出防抖，不重复启动；此接管分支不再拥有旧桥接器的启动器句柄，因此游戏退出后不强制清理该启动器，游戏退出码暂不可用。安装根以外的旧桥接器不自动结束；应将桥接器放在各自游戏安装范围内使用。重启桥接器会使 Steam 观察到旧桥接器退出，Steam 在线状态连续性尚未实机验证。
 
 自动测试已覆盖真实子进程持有安装互斥体时结束旧进程、接管被遗弃的互斥体，并通过 Release 编译、单文件与图标、发现路径、日志保留、错误堆栈及失败窗口恢复回归。真实游戏已运行时的跟踪、旧版弹窗接管、更新中的官方启动器与 Steam 生命周期尚需实机复测。测试入口仍为 `tests/Test-Bridge.ps1`，新增进程接管样本位于 `tests/RecoveryTests.cpp`。
+
+## 待更新资源快速检测（2026-12-19）
+
+实机日志确认：2026-12-18 与 2026-12-19 两次待更新场景（本地 1.6.6 → 远程 1.6.7、本地 1.6.7 → 远程 1.6.8）中，官方 `/launcher /directly` 在 `patcherVersionInfoGetted` 报告版本不一致后停在 `patcherCheckVersion ... status:16 willupdate:0`，不会自动下载更新，也不会出现 `onGameElementUpdateFinished] all ready`；旧实现只能每 10 秒写一条 `resource.waiting` 并空等 `ReadyTimeoutSeconds` 超时。手动用官方启动器更新后，桥接器 2 秒左右即就绪并正常进入游戏。
+
+修复方式：`CurrentSessionStatus` 在完成标记缺失时调用 `FindPendingUpdate` 解析本次会话中以 `patcherVersionInfoGetted]` 开头、包含 `-->` 的行；仅当箭头两侧版本号均非空且不一致时判定待更新（跳过 `[hd] --> 1.6.5` 这类本地为空的查询和 `1.6.8 --> 1.6.8` 这类版本一致的查询）。命中后记录 `launcher.update_required`（含 localVersion/remoteVersion）并抛出 `Game update is pending (...)`，复用现有失败恢复流程停止窗口抑制、恢复官方启动器窗口并弹出中文提示；`ReadyTimeoutSeconds` 超时路径保留为兜底。该检测不自动下载或安装更新。
+
+自动测试确认：版本不一致/一致/本地为空及混合行的解析、待更新与就绪状态判定、中文提示分类，并通过 Release 编译、单文件和图标及原有回归。真实官方待更新界面恢复尚未实机复测。

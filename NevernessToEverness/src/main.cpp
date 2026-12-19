@@ -546,23 +546,60 @@ std::string ReadSharedFile(const fs::path& path) {
     return data;
 }
 
-bool CurrentSessionReady(const fs::path& logPath, DWORD expectedPid, const Configuration& config, std::wstring& state) {
+bool FindPendingUpdate(const std::string& session, std::wstring& localVersion, std::wstring& remoteVersion) {
+    static const std::string marker = "patcherVersionInfoGetted]";
+    auto trimAscii = [](const std::string& value) {
+        const auto first = value.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string{};
+        const auto last = value.find_last_not_of(" \t\r\n");
+        return value.substr(first, last - first + 1);
+    };
+    for (size_t position = session.find(marker); position != std::string::npos; position = session.find(marker, position + marker.size())) {
+        const size_t lineEnd = session.find('\n', position);
+        const std::string line = session.substr(position + marker.size(), lineEnd == std::string::npos ? std::string::npos : lineEnd - position - marker.size());
+        const size_t arrow = line.find("-->");
+        if (arrow == std::string::npos) continue;
+        std::string local = trimAscii(line.substr(0, arrow));
+        if (const size_t bracket = local.rfind(']'); bracket != std::string::npos) local = trimAscii(local.substr(bracket + 1));
+        std::string remote = trimAscii(line.substr(arrow + 3));
+        remote = trimAscii(remote.substr(0, remote.find_first_of(" \t\r\n")));
+        if (local.empty() || remote.empty()) continue;
+        const std::wstring localWide = Widen(local), remoteWide = Widen(remote);
+        if (_wcsicmp(localWide.c_str(), remoteWide.c_str()) == 0) continue;
+        localVersion = localWide;
+        remoteVersion = remoteWide;
+        return true;
+    }
+    return false;
+}
+
+enum class ResourceStatus { NotReady, Ready, UpdatePending };
+
+ResourceStatus CurrentSessionStatus(const fs::path& logPath, DWORD expectedPid, const Configuration& config, std::wstring& state,
+    std::wstring& localVersion, std::wstring& remoteVersion) {
     const std::string content = ReadSharedFile(logPath);
-    if (content.empty()) { state = L"log_missing_or_busy"; return false; }
+    if (content.empty()) { state = L"log_missing_or_busy"; return ResourceStatus::NotReady; }
     const size_t args = content.rfind("ARGS :");
-    if (args == std::string::npos) { state = L"session_not_found"; return false; }
+    if (args == std::string::npos) { state = L"session_not_found"; return ResourceStatus::NotReady; }
     const size_t headerStart = content.rfind("Log Init", args);
-    if (headerStart == std::string::npos) { state = L"header_not_found"; return false; }
+    if (headerStart == std::string::npos) { state = L"header_not_found"; return ResourceStatus::NotReady; }
     const std::string header = content.substr(headerStart, args - headerStart + 128);
     const std::string pid1 = "pid=" + std::to_string(expectedPid);
     const std::string pid2 = "Process ID: " + std::to_string(expectedPid);
-    if (header.find(pid1) == std::string::npos && header.find(pid2) == std::string::npos) { state = L"foreign_session"; return false; }
-    if (header.find("/directly") == std::string::npos) { state = L"unexpected_arguments"; return false; }
+    if (header.find(pid1) == std::string::npos && header.find(pid2) == std::string::npos) { state = L"foreign_session"; return ResourceStatus::NotReady; }
+    if (header.find("/directly") == std::string::npos) { state = L"unexpected_arguments"; return ResourceStatus::NotReady; }
     const std::string session = content.substr(args);
     for (const auto& marker : config.readyMarkers)
-        if (session.find(Utf8(marker)) == std::string::npos) { state = L"marker_pending:" + marker; return false; }
+        if (session.find(Utf8(marker)) == std::string::npos) {
+            state = L"marker_pending:" + marker;
+            if (FindPendingUpdate(session, localVersion, remoteVersion)) {
+                state += L" update_pending:" + localVersion + L"->" + remoteVersion;
+                return ResourceStatus::UpdatePending;
+            }
+            return ResourceStatus::NotReady;
+        }
     state = L"ready";
-    return true;
+    return ResourceStatus::Ready;
 }
 
 struct WindowInfo { HWND handle = nullptr; DWORD pid = 0; std::wstring className; int width = 0; int height = 0; };
@@ -829,17 +866,30 @@ int Run(const Options& options, const Configuration& config, const Installation&
     log.Info(L"launcher.window", L"pid=" + std::to_wstring(window.pid) + L" class=" + window.className + L" client=" + std::to_wstring(window.width) + L"x" + std::to_wstring(window.height) +
         L" hidden=" + (config.suppressWindow ? L"true" : L"false"));
 
+    auto pendingUpdateError = [&](const std::wstring& localVersion, const std::wstring& remoteVersion) {
+        log.Info(L"launcher.update_required", L"pid=" + std::to_wstring(expectedPid) + L" localVersion=" + localVersion + L" remoteVersion=" + remoteVersion +
+            L" log=" + installation.launcherLog.wstring());
+        return BridgeError(8, "Game update is pending (" + Utf8(localVersion) + " -> " + Utf8(remoteVersion) + "); update in the official launcher and retry");
+    };
     const auto readyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(config.readyTimeout);
     auto nextProgress = std::chrono::steady_clock::time_point{};
+    bool resourceReady = false;
     while (std::chrono::steady_clock::now() < readyDeadline) {
-        std::wstring state;
-        if (CurrentSessionReady(installation.launcherLog, expectedPid, config, state)) { log.Info(L"resource.ready", L"pid=" + std::to_wstring(expectedPid) + L" log=" + installation.launcherLog.wstring()); break; }
+        std::wstring state, localVersion, remoteVersion;
+        const auto status = CurrentSessionStatus(installation.launcherLog, expectedPid, config, state, localVersion, remoteVersion);
+        if (status == ResourceStatus::Ready) { log.Info(L"resource.ready", L"pid=" + std::to_wstring(expectedPid) + L" log=" + installation.launcherLog.wstring()); resourceReady = true; break; }
+        if (status == ResourceStatus::UpdatePending) throw pendingUpdateError(localVersion, remoteVersion);
         if (MatchingProcesses(L"NTEGame.exe", installation.launcher).empty()) throw BridgeError(7, "The official launcher exited while waiting for resource checks");
         if (std::chrono::steady_clock::now() >= nextProgress) { log.Debug(L"resource.waiting", L"pid=" + std::to_wstring(expectedPid) + L" state=" + state); nextProgress = std::chrono::steady_clock::now() + 10s; }
         Sleep(config.pollMs);
     }
-    std::wstring finalState;
-    if (!CurrentSessionReady(installation.launcherLog, expectedPid, config, finalState)) throw BridgeError(8, "Timed out waiting for the official resource check");
+    if (!resourceReady) {
+        std::wstring finalState, localVersion, remoteVersion;
+        const auto finalStatus = CurrentSessionStatus(installation.launcherLog, expectedPid, config, finalState, localVersion, remoteVersion);
+        if (finalStatus == ResourceStatus::UpdatePending) throw pendingUpdateError(localVersion, remoteVersion);
+        if (finalStatus != ResourceStatus::Ready) throw BridgeError(8, "Timed out waiting for the official resource check");
+        log.Info(L"resource.ready", L"pid=" + std::to_wstring(expectedPid) + L" log=" + installation.launcherLog.wstring());
+    }
     Sleep(config.triggerDelayMs);
 
     const auto baselineVector = MatchingProcesses(L"HTGame.exe", installation.game);
@@ -885,6 +935,8 @@ int Run(const Options& options, const Configuration& config, const Installation&
 std::wstring ChineseErrorHint(const std::string& message) {
     if (message.find("Unable to restart the previous bridge instance") != std::string::npos)
         return L"无法退出旧桥接器，请在任务管理器中结束旧桥接器后重试，并检查权限是否一致。";
+    if (message.find("Game update is pending") != std::string::npos)
+        return L"检测到游戏有新版本待更新，已恢复官方启动器窗口，请在其中完成更新后重新启动桥接器。";
     if (message.find("Timed out waiting for the official resource check") != std::string::npos)
         return L"等待官方资源检查超时，请检查是否已将游戏更新至最新版本。在官方启动器中完成更新后重试；若窗口未显示，可从系统托盘打开或退出后重开。";
     if (message.find("Another bridge instance") != std::string::npos)
