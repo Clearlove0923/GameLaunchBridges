@@ -85,6 +85,17 @@ int wmain(int argc, wchar_t** argv) {
                 "15:16:43.870 [25440]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [hd] --> 1.6.5  \r\n" << readyMarkers;
         }
         if (CurrentSessionStatus(logPath, 4321, config, state, local, remote) != ResourceStatus::Ready) return 20;
+        const std::string equal = "[GameClientAgent::patcherVersionInfoGetted] [fhd]1.6.8 --> 1.6.8\r\n";
+        if (FindPendingUpdate(pendingUpdate + equal, local, remote)) return 21;
+        if (FindPendingUpdate("[patcherVersionInfoGetted] 1.6.8 --> 1.6", local, remote)) return 22;
+        if (FindPendingUpdate("[patcherVersionInfoGetted] 1.6.8 --> invalid\n", local, remote)) return 23;
+        if (!FindPendingUpdate("[patcherVersionInfoGetted] 1.4.10 --> 1.4.15\n", local, remote)) return 24;
+        if (!FindPendingUpdate(pendingUpdate + "[patcherVersionInfoGetted] [hd]1.6.5 --> 1.6.5\n", local, remote)) return 25;
+        {
+            std::ofstream stream(logPath, std::ios::binary | std::ios::trunc);
+            stream << header << pendingUpdate << readyMarkers;
+        }
+        if (CurrentSessionStatus(logPath, 4321, config, state, local, remote) != ResourceStatus::Ready) return 26;
         std::error_code removeError;
         fs::remove(logPath, removeError);
     }

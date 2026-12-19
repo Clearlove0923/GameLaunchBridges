@@ -26,7 +26,7 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr wchar_t ProductName[] = L"NevernessToEvernessLaunchBridge";
-constexpr wchar_t Version[] = L"1.1.0";
+constexpr wchar_t Version[] = L"1.2.0";
 
 std::wstring Trim(std::wstring value) {
     const auto first = value.find_first_not_of(L" \t\r\n");
@@ -554,16 +554,29 @@ bool FindPendingUpdate(const std::string& session, std::wstring& localVersion, s
         const auto last = value.find_last_not_of(" \t\r\n");
         return value.substr(first, last - first + 1);
     };
-    for (size_t position = session.find(marker); position != std::string::npos; position = session.find(marker, position + marker.size())) {
+    // Only the latest complete version record for each resource group applies.
+    std::unordered_set<std::string> seen;
+    auto valid = [](const std::string& v) {
+        return !v.empty() && v.size() <= 64 && v.front() != '.' && v.back() != '.' &&
+            v.find('.') != std::string::npos && v.find("..") == std::string::npos &&
+            v.find_first_not_of("0123456789.") == std::string::npos;
+    };
+    for (size_t position = session.rfind(marker); position != std::string::npos;
+         position = position ? session.rfind(marker, position - 1) : std::string::npos) {
         const size_t lineEnd = session.find('\n', position);
-        const std::string line = session.substr(position + marker.size(), lineEnd == std::string::npos ? std::string::npos : lineEnd - position - marker.size());
+        if (lineEnd == std::string::npos) continue;
+        const std::string line = session.substr(position + marker.size(), lineEnd - position - marker.size());
         const size_t arrow = line.find("-->");
         if (arrow == std::string::npos) continue;
         std::string local = trimAscii(line.substr(0, arrow));
-        if (const size_t bracket = local.rfind(']'); bracket != std::string::npos) local = trimAscii(local.substr(bracket + 1));
+        std::string group;
+        if (const size_t bracket = local.rfind(']'); bracket != std::string::npos) {
+            group = local.substr(0, bracket + 1);
+            local = trimAscii(local.substr(bracket + 1));
+        }
         std::string remote = trimAscii(line.substr(arrow + 3));
         remote = trimAscii(remote.substr(0, remote.find_first_of(" \t\r\n")));
-        if (local.empty() || remote.empty()) continue;
+        if (!valid(remote) || (!local.empty() && !valid(local)) || !seen.insert(group).second || local.empty()) continue;
         const std::wstring localWide = Widen(local), remoteWide = Widen(remote);
         if (_wcsicmp(localWide.c_str(), remoteWide.c_str()) == 0) continue;
         localVersion = localWide;
@@ -936,7 +949,7 @@ std::wstring ChineseErrorHint(const std::string& message) {
     if (message.find("Unable to restart the previous bridge instance") != std::string::npos)
         return L"无法退出旧桥接器，请在任务管理器中结束旧桥接器后重试，并检查权限是否一致。";
     if (message.find("Game update is pending") != std::string::npos)
-        return L"检测到游戏有新版本待更新，已恢复官方启动器窗口，请在其中完成更新后重新启动桥接器。";
+        return L"检测到游戏有新版本待更新，请在官方启动器中完成更新后重新启动桥接器。若窗口未显示，请从系统托盘打开。";
     if (message.find("Timed out waiting for the official resource check") != std::string::npos)
         return L"等待官方资源检查超时，请检查是否已将游戏更新至最新版本。在官方启动器中完成更新后重试；若窗口未显示，可从系统托盘打开或退出后重开。";
     if (message.find("Another bridge instance") != std::string::npos)

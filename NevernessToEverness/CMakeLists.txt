@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NevernessToEvernessLaunchBridge VERSION 1.1.0 LANGUAGES CXX RC)
+project(NevernessToEvernessLaunchBridge VERSION 1.2.0 LANGUAGES CXX RC)
 
 function(configure_bridge_target target)
     target_compile_features(${target} PRIVATE cxx_std_20)

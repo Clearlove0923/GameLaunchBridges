@@ -1,6 +1,6 @@
 # 异环启动桥接器
 
-`NevernessToEvernessLaunchBridge.exe` 是使用 C++20 和原生 Win32 API 开发的 Windows x64 桥接器，当前版本 `v1.1`，已发布至 [GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/NevernessToEverness-v1.1) 和 [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/NevernessToEverness-v1.1)。正式产物静态链接 MSVC 运行库，不依赖 .NET、Python 或额外 VC++ Runtime。详细设计见[实现原理文档](../docs/NevernessToEvernessLaunchBridge.md)。
+`NevernessToEvernessLaunchBridge.exe` 是使用 C++20 和原生 Win32 API 开发的 Windows x64 桥接器，当前版本 `v1.2`，已发布至 [GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/NevernessToEverness-v1.2) 和 [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/NevernessToEverness-v1.2)。正式产物静态链接 MSVC 运行库，不依赖 .NET、Python 或额外 VC++ Runtime。详细设计见[实现原理文档](../docs/NevernessToEvernessLaunchBridge.md)。
 
 桥接器不会直接启动 `HTGame.exe`，也不会使用会导致角色语音缺失的首进程 `/autoplay`。它先以 `/launcher /directly` 隐藏启动官方 `NTEGame.exe`，找到 Qt 主窗口后持续抑制显示，从本次启动器日志确认资源检查完成，再通过 MSAA 调用原生“开始游戏”控件；无障碍控件不可用时，可使用 INI 中的窗口相对坐标回退。游戏启动后，桥接器按进程名和完整路径跟踪 `HTGame.exe`。游戏消失达到退出防抖时间后，桥接器先请求本次创建的启动器正常关闭；若官方程序仅缩到托盘，可在配置的等待时间后终止该启动器进程，避免游戏退出时启动器界面再次弹出。
 
@@ -43,7 +43,7 @@ Steam 展开的原始命令及其尾随参数只用于维持 Steam 的启动链�
 
 对照采集显示，`/launcher /autoplay` 虽然最终使用相同的游戏本体、参数和工作目录，却会在资源状态机完成前直接启动游戏，缺少本地资源检查完成状态；该流程下全部角色语音缺失而音乐与音效正常。再次实测还确认：先启动 `/directly`、再启动第二个 `/autoplay` 进程不会向已有实例传递“开始游戏”动作。因此纯参数桥接不可行，必须在资源检查完成后操作官方启动器控件。
 
-当前 C++ v1.1 已通过自动测试；官方资源检查完成、隐藏启动器、相对坐标触发和游戏进程出现已完成实机验证，直接双击桥接器可正常启动。Steam 国服尾随参数修复已通过固定回归测试，尚需再次完成 Steam 客户端实机复测。角色语音正常的结论来自官方 `/directly` 完成资源检查后手动点击的采集流程；游戏更新后仍须重新核对桥接流程，不能以自动测试代替实机语音验证。
+历史 C++ v1.1 已通过自动测试；官方资源检查完成、隐藏启动器、相对坐标触发和游戏进程出现已完成实机验证，直接双击桥接器可正常启动。Steam 国服尾随参数修复已通过固定回归测试，尚需再次完成 Steam 客户端实机复测。角色语音正常的结论来自官方 `/directly` 完成资源检查后手动点击的采集流程；游戏更新后仍须重新核对桥接流程，不能以自动测试代替实机语音验证。
 
 ## v1.1：错误提示与失败恢复（2026-10-22）
 
@@ -65,3 +65,5 @@ Steam 展开的原始命令及其尾随参数只用于维持 Steam 的启动链�
 ## 待更新资源快速检测（2026-12-19）
 
 等待官方资源检查期间，若本次启动器会话的官方日志出现 `patcherVersionInfoGetted` 版本号不一致（例如 `[fhd]1.6.7 --> 1.6.8`），桥接器不再空等 `ReadyTimeoutSeconds` 超时：记录 `launcher.update_required` 后立即走失败恢复流程，停止窗口隐藏、恢复官方启动器窗口并弹窗提示“检测到游戏有新版本待更新…”。`x --> x`（版本一致）和 `[hd] --> x`（本地版本为空）不会触发该分支。该检测只识别官方日志，不自动下载更新。自动测试覆盖版本解析、待更新/就绪状态判定和中文提示；真实官方待更新界面恢复尚未实机复测。
+
+v1.2 按资源组从后向前读取完整日志行，版本仅接受点分数字。相同组的新记录覆盖旧差异，空本地版本不触发。已满足全部就绪标记时优先启动。固定测试还覆盖半行、非法格式、旧版无分组日志、同组版本变化和跨组独立判断。窗口恢复为异步请求，强制结束桥接器可能阻止恢复。
