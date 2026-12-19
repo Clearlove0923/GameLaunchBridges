@@ -57,5 +57,36 @@ int wmain(int argc, wchar_t** argv) {
     if (ChineseErrorHint("Another bridge instance is already running for this installation").find(L"重复双击") == std::wstring::npos) return 7;
     if (ChineseErrorHint("Unable to write log file").find(L"日志写入失败") == std::wstring::npos) return 8;
     if (ChineseErrorHint("The game process did not appear after triggering the official launcher").find(L"登录") == std::wstring::npos) return 9;
+    if (ChineseErrorHint("Game update is pending (1.6.7 -> 1.6.8); update in the official launcher and retry").find(L"更新") == std::wstring::npos) return 14;
+    std::wstring localVersion, remoteVersion;
+    if (!FindPendingUpdate("15:07:37.842 [37500]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [fhd]1.6.7 --> 1.6.8  \r\n", localVersion, remoteVersion) ||
+        localVersion != L"1.6.7" || remoteVersion != L"1.6.8") return 15;
+    if (FindPendingUpdate("15:16:41.260 [25440]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [fhd]1.6.8 --> 1.6.8  \r\n", localVersion, remoteVersion)) return 16;
+    if (FindPendingUpdate("15:16:43.870 [25440]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [hd] --> 1.6.5  \r\n", localVersion, remoteVersion)) return 17;
+    if (!FindPendingUpdate("[GameClientAgent::patcherVersionInfoGetted]  [hd] --> 1.6.5  \r\n[GameClientAgent::patcherVersionInfoGetted]  [fhd]1.6.7 --> 1.6.8  \r\n", localVersion, remoteVersion) ||
+        localVersion != L"1.6.7" || remoteVersion != L"1.6.8") return 18;
+    {
+        const fs::path logPath = fs::temp_directory_path() / (L"nte-update-detection-" + std::to_wstring(GetCurrentProcessId()) + L".log");
+        const std::string header = "15:07:35.081 [37500]: [DEBUG] ============================= Log Init (2026-12-19, TickCount=1, pid=4321) =============================\r\n"
+            "15:07:35.145 [37500]: [DEBUG] ARGS : C:\\Game\\NTEGame.exe /launcher /directly\r\n";
+        const std::string readyMarkers = "15:07:38.884 [37500]: [DEBUG] [GameClientAgent::_setLocalResChecked] 0->1  [fhd]\r\n"
+            "15:07:38.900 [37500]: [DEBUG] [GameClientAgent::onGameElementUpdateFinished] all ready, wait for start game  [fhd]\r\n";
+        const std::string pendingUpdate = "15:07:37.842 [37500]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [fhd]1.6.7 --> 1.6.8  \r\n";
+        Configuration config;
+        std::wstring state, local, remote;
+        {
+            std::ofstream stream(logPath, std::ios::binary | std::ios::trunc);
+            stream << header << "15:07:37.884 [37500]: [DEBUG] [GameClientAgent::_setLocalResChecked] 0->1  [fhd]\r\n" << pendingUpdate;
+        }
+        if (CurrentSessionStatus(logPath, 4321, config, state, local, remote) != ResourceStatus::UpdatePending || local != L"1.6.7" || remote != L"1.6.8") return 19;
+        {
+            std::ofstream stream(logPath, std::ios::binary | std::ios::trunc);
+            stream << header << "15:16:41.260 [25440]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [fhd]1.6.8 --> 1.6.8  \r\n"
+                "15:16:43.870 [25440]: [DEBUG] [GameClientAgent::patcherVersionInfoGetted]  [hd] --> 1.6.5  \r\n" << readyMarkers;
+        }
+        if (CurrentSessionStatus(logPath, 4321, config, state, local, remote) != ResourceStatus::Ready) return 20;
+        std::error_code removeError;
+        fs::remove(logPath, removeError);
+    }
     return 0;
 }
