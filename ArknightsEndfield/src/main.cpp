@@ -32,7 +32,7 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr wchar_t ProductName[] = L"ArknightsEndfieldLaunchBridge";
-constexpr wchar_t Version[] = L"1.3.0";
+constexpr wchar_t Version[] = L"1.4.0";
 
 std::wstring Trim(std::wstring value) {
     const auto first = value.find_first_not_of(L" \t\r\n");
@@ -225,7 +225,7 @@ std::wstring IniString(const fs::path& path, const wchar_t* section, const wchar
 }
 
 struct Configuration {
-    fs::path source;
+    fs::path source,launcherPath;
     std::wstring gameFile=L"Endfield.exe", launcherFile=L"Launcher.exe", runtimeFile=L"Games.exe";
     std::wstring launcherProduct=L"鹰角", gameCode=L"endfield", uiVersion=L"1.6.;1.7.4.";
     std::wstring arguments=L"--game=endfield --reason=4";
@@ -240,6 +240,8 @@ struct Configuration {
         if (!fs::exists(c.source)) { if(path) throw BridgeError(3,"Configuration file not found"); c.source.clear(); return c; }
         c.gameFile=IniString(c.source,L"Paths",L"GameFileName",c.gameFile.c_str());
         c.launcherFile=IniString(c.source,L"Paths",L"LauncherFileName",c.launcherFile.c_str());
+        const fs::path launcherPath=IniString(c.source,L"Paths",L"LauncherPath",L"");
+        if(!launcherPath.empty()) c.launcherPath=c.source.parent_path()/launcherPath;
         c.runtimeFile=IniString(c.source,L"Paths",L"RuntimeFileName",c.runtimeFile.c_str());
         c.launcherProduct=IniString(c.source,L"Paths",L"LauncherProductContains",c.launcherProduct.c_str());
         c.gameCandidates=Split(IniString(c.source,L"Discovery",L"GameCandidates",L"Arknights Endfield/Endfield.exe;Endfield.exe"),L';');
@@ -335,21 +337,7 @@ fs::path PickGame(const fs::path& root,const Configuration& c,Logger* log=nullpt
     if(found.size()>1)throw BridgeError(3,"Ambiguous game candidates; narrow root or configure GameCandidates");
     return found[0];
 }
-fs::path FindLauncher(const fs::path& game,const Configuration& c) {
-    auto root=game.parent_path();
-    for(int level=0;level<3&&root!=root.root_path();++level,root=root.parent_path()) {
-        auto files=FindFiles(root,c.launcherFile,c,std::min(c.depth,4));
-        std::erase_if(files,[&](const fs::path& p){const auto product=FileProperty(p,L"ProductName");return product.find(c.launcherProduct)==std::wstring::npos;});
-        // Compare path strings rather than iterators from separate temporary path objects.
-        auto depth=[&](const fs::path& p){const auto r=p.lexically_relative(root);return std::distance(r.begin(),r.end());};
-        std::sort(files.begin(),files.end(),[&](const auto& a,const auto& b){return depth(a)<depth(b);});
-        if(files.empty())continue;
-        if(files.size()>1&&depth(files[0])==depth(files[1]))throw BridgeError(3,"Ambiguous official launchers");
-        return files[0];
-    }
-    throw BridgeError(3,"Official launcher not found; direct game launch is disabled");
-}
-std::vector<fs::path> RegistryRoots() {
+std::vector<fs::path> RegistryLauncherDirectories() {
     std::vector<fs::path> roots;
     for(HKEY hive:{HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE})for(const wchar_t* path:{L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall",L"Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall"}) {
         HKEY parent=nullptr;if(RegOpenKeyExW(hive,path,0,KEY_READ,&parent)!=ERROR_SUCCESS)continue;
@@ -360,7 +348,8 @@ std::vector<fs::path> RegistryRoots() {
             auto value=[&](const wchar_t* field){wchar_t buffer[32768]{};DWORD bytes=sizeof(buffer),type=0;if(RegQueryValueExW(child,field,nullptr,&type,reinterpret_cast<BYTE*>(buffer),&bytes)!=ERROR_SUCCESS||(type!=REG_SZ&&type!=REG_EXPAND_SZ))return std::wstring();return std::wstring(buffer);};
             const auto display=value(L"DisplayName"),location=value(L"InstallLocation");
             if((display.find(L"鹰角")!=std::wstring::npos||Lower(display).find(L"hypergryph")!=std::wstring::npos)&&!location.empty()) {
-                const auto root=fs::path(location).parent_path();if(root!=root.root_path()&&fs::is_directory(root))roots.push_back(root);
+                const auto dir=fs::path(location).lexically_normal();
+                if(dir.is_absolute()&&dir!=dir.root_path())roots.push_back(dir);
             }
             RegCloseKey(child);
         }
@@ -368,12 +357,55 @@ std::vector<fs::path> RegistryRoots() {
     }
     return roots;
 }
+bool SameDrive(const fs::path& game,const fs::path& candidate) {
+    const auto drive=game.root_name().wstring();
+    return drive.size()==2&&drive[1]==L':'&&candidate.is_absolute()&&
+        _wcsicmp(drive.c_str(),candidate.root_name().c_str())==0;
+}
+fs::path VerifiedLauncher(const fs::path& game,const fs::path& path,const Configuration& c) {
+    if(!SameDrive(game,path)||!NonemptyFile(path))return {};
+    std::error_code ec;
+    const auto file=fs::canonical(path,ec);
+    if(ec||!SameDrive(game,file)||_wcsicmp(file.filename().c_str(),c.launcherFile.c_str())!=0||
+       FileProperty(file,L"ProductName").find(c.launcherProduct)==std::wstring::npos)return {};
+    return file;
+}
+fs::path FindLauncher(const fs::path& game,const Configuration& c,
+                      const std::vector<fs::path>& registered=RegistryLauncherDirectories()) {
+    if(!c.launcherPath.empty()) {
+        const auto file=VerifiedLauncher(game,c.launcherPath,c);
+        if(file.empty())throw BridgeError(3,"Invalid LauncherPath; specify an official launcher on the game drive");
+        return file;
+    }
+    auto root=game.parent_path();
+    for(int level=0;level<3&&root!=root.root_path();++level,root=root.parent_path()) {
+        auto files=FindFiles(root,c.launcherFile,c,std::min(c.depth,4));
+        std::erase_if(files,[&](const fs::path& p){return VerifiedLauncher(game,p,c).empty();});
+        // Compare path strings rather than iterators from separate temporary path objects.
+        auto depth=[&](const fs::path& p){const auto r=p.lexically_relative(root);return std::distance(r.begin(),r.end());};
+        std::sort(files.begin(),files.end(),[&](const auto& a,const auto& b){return depth(a)<depth(b);});
+        if(files.empty())continue;
+        if(files.size()>1&&depth(files[0])==depth(files[1]))throw BridgeError(3,"Ambiguous official launchers");
+        return files[0];
+    }
+    fs::path selected;
+    for(const auto& dir:registered) {
+        const auto file=VerifiedLauncher(game,dir/c.launcherFile,c);
+        if(file.empty())continue;
+        if(!selected.empty()&&_wcsicmp(file.c_str(),selected.c_str())!=0)
+            throw BridgeError(3,"Ambiguous registered launchers; configure LauncherPath");
+        selected=file;
+    }
+    if(!selected.empty())return selected;
+    throw BridgeError(3,"Official launcher not found on game drive; configure LauncherPath");
+}
 struct Installation {fs::path root,game,launcher;};
 Installation ResolveInstallation(const Options& o,const Configuration& c,Logger* log=nullptr) {
+    const auto registered=RegistryLauncherDirectories();
     auto resolve=[&](fs::path root) {
         root=fs::weakly_canonical(root);
         if(!fs::is_directory(root)||root==root.root_path())throw BridgeError(3,"Invalid installation root (drive roots are forbidden)");
-        const auto game=PickGame(root,c,log);return Installation{root,game,FindLauncher(game,c)};
+        const auto game=PickGame(root,c,log);return Installation{root,game,FindLauncher(game,c,registered)};
     };
     if(o.root)return resolve(*o.root);
     auto root=ExecutablePath().parent_path();
@@ -381,7 +413,12 @@ Installation ResolveInstallation(const Options& o,const Configuration& c,Logger*
         auto scan=c;scan.depth=std::min(c.depth,i==0?c.depth:3);
         if(!FindFiles(root,c.gameFile,scan).empty())return resolve(root);
     }
-    for(const auto& p:RegistryRoots()) {try{return resolve(p);}catch(const BridgeError&){}}
+    for(const auto& dir:registered) {
+        const auto p=dir.parent_path();
+        std::error_code ec;
+        if(p==p.root_path()||!fs::is_directory(p,ec))continue;
+        try{return resolve(p);}catch(const BridgeError&){}
+    }
     throw BridgeError(3,"Installation not found; copy the bridge into the installation tree or use --install-root");
 }
 std::optional<fs::path> ProcessPath(DWORD pid) {

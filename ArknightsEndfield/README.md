@@ -1,6 +1,19 @@
 # 明日方舟：终末地 LaunchBridge
 
-当前版本 **v1.3（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.3) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.3)），C++20 原生 Windows x64**。发布程序为单文件 `Release/ArknightsEndfieldLaunchBridge.exe`，静态链接 MSVC 运行库，仅依赖 Windows 系统 DLL，无需安装 .NET 或 VC++ 运行库。采用官方游戏多尺寸图标。
+当前发布版本 **v1.4（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.4) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.4)），C++20 原生 Windows x64**。发布程序为单文件 `Release/ArknightsEndfieldLaunchBridge.exe`，静态链接 MSVC 运行库，仅依赖 Windows 系统 DLL，无需安装 .NET 或 VC++ 运行库。采用官方游戏多尺寸图标。
+
+## 同盘分目录安装（v1.4）
+
+v1.3 发布包可能找不到远离本体的启动器。使用修复版时，将桥接 EXE 放在 Endfield.exe 旁边，或用 `--install-root` 指向游戏目录。桥接器会先查找附近的启动器，再检查同盘鹰角启动器的注册表安装目录。仅支持游戏和启动器使用相同盘符。
+
+注册表缺失或有多个匹配项时，在 EXE 同级的 `ArknightsEndfieldLaunchBridge.ini` 中填写实际路径。可用绝对路径或相对 INI 文件的路径，中文请保存为 UTF-16 LE BOM。
+
+```ini
+[Paths]
+LauncherPath=..\Hypergryph Launcher\Launcher.exe
+```
+
+指定后仅检查该文件。路径错误、跨盘或产品属性不符会报错。用 `--validate --no-dialog` 可在日志中核对 game 和 launcher。已验证路径发现，分目录实际进游戏及退出尚未复测。
 
 
 ## v1.3 按钮就绪修复（2026-12-17，UTC+08:00）
@@ -66,4 +79,4 @@ CMake 使用 C++20、Release x64、静态 MSVC 运行库。通过 `build.ps1 -Ga
 
 终末地旧 C# 桥接器、Capture 与测试源码已移除，后续仅维护 C++ 实现。历史 Capture 的跨盘采集范围问题不属于当前发布 EXE。
 
-正式版本从 v1.1 独立计数，标签 `ArknightsEndfield-v1.3`，附件 `ArknightsEndfieldLaunchBridge_v1.3.exe`。此前 C# 实验编号不作为正式发布版本。
+正式版本从 v1.1 独立计数，标签 `ArknightsEndfield-v1.4`，附件 `ArknightsEndfieldLaunchBridge_v1.4.exe`。此前 C# 实验编号不作为正式发布版本。

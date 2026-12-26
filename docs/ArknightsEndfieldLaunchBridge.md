@@ -1,6 +1,6 @@
-# Arknights Endfield LaunchBridge v1.3 实现原理
+# Arknights Endfield LaunchBridge v1.4 实现原理
 
-当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.3（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.3) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.3)）。历史原型验证与当前 C++ 实机结论分开记录。
+当前实现为 C++20 原生 Windows x64，静态 MSVC 运行库、单文件。2026-10-15 已完成构建、自动检查，用户已实机确认 C++ 版本启动正常。正式版本 v1.4（[GitHub](https://github.com/Clearlove0923/GameLaunchBridges/releases/tag/ArknightsEndfield-v1.4) / [CNB](https://cnb.cool/SteamCN-GameLauncher/GameLaunchBridges/-/releases/tag/ArknightsEndfield-v1.4)）。历史原型验证与当前 C++ 实机结论分开记录。
 
 
 ## v1.3 按钮就绪修复（2026-12-17，UTC+08:00）
@@ -55,7 +55,15 @@
 
 从桥接 EXE 所在目录和有限上级目录递归发现，可回退至鹰角卸载项指示的安装范围；显式 `--install-root` 可缩小范围，拒绝驱动器根目录。不进行无边界全盘扫描。默认搜索深度 8、最多 10000 目录，跳过目录联接/符号链接和排除目录。候选优先级可配置，多个不明确候选会报错。
 
-从游戏附近最多三个有限上级范围寻找 Launcher.exe，以官方产品属性确认，优先较近目录，同优先级冲突报错。运行时按启动器目录内的 Games.exe 完整路径与 Qt 主窗口匹配，不写死 1.6.0 目录。游戏附着同时核对文件名与完整路径，保留进程句柄观察退出码，排除其他目录同名进程。
+v1.3 发布包仅从本体目录、父目录和祖父目录分别向下最多四层查找 Launcher.exe，跳过盘符根目录。因此同盘分开安装也可能失败。
+
+### 同盘分目录修复（v1.4）
+
+游戏发现仍以桥接 EXE 附近或 `--install-root` 为主。若设置 `[Paths] LauncherPath`，只校验该绝对路径或相对 INI 的路径。否则沿用附近搜索和同优先级冲突检查，未命中时直接核对 HKCU/HKLM 卸载项中鹰角或 Hypergryph 的 InstallLocation 下的启动器文件，不扫描整个盘符。候选须与本体同盘符，规范化后复核盘符、文件名、非空文件和 ProductName。重复注册路径去重，多个有效注册路径报错。跨盘不支持。
+
+2026-12-26 自动验证通过 72 项原生检查及产物检查，覆盖独立目录、重复和冲突注册项、错误产品、跨盘判断及指定路径。使用本机鹰角启动器注册项和同盘另一目录的模拟 Endfield.exe 运行 `--validate`，确认定位到真实官方入口。该项未启动游戏，未复测分目录 UAC、登录、反作弊、语音、退出及 Steam 生命周期。
+
+运行时按启动器目录内的 Games.exe 完整路径与 Qt 主窗口匹配，不写死 1.6.0 目录。游戏附着同时核对文件名与完整路径，保留进程句柄观察退出码，排除其他目录同名进程。
 
 ### 官方触发与窗口
 
@@ -93,4 +101,4 @@
 
 [源码](../ArknightsEndfield/src/main.cpp) · [资源/图标](../ArknightsEndfield/src/app.rc) · [示例配置](../ArknightsEndfield/examples/ArknightsEndfieldLaunchBridge.ini) · [构建](../ArknightsEndfield/build.ps1) · [固定测试](../ArknightsEndfield/tests/Test-Bridge.ps1) · [使用说明](../ArknightsEndfield/README.md)。旧 C# 桥接器、Capture 与测试实现已移除，终末地后续仅使用 C++ 开发和维护。
 
-正式版本 v1.3，标签 `ArknightsEndfield-v1.3`，附件 `ArknightsEndfieldLaunchBridge_v1.3.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。
+正式版本 v1.4，标签 `ArknightsEndfield-v1.4`，附件 `ArknightsEndfieldLaunchBridge_v1.4.exe`。旧 C# 原型的 v1.0–v1.3 是内部实验编号；用户完成 C++ 启动验证后授权推送和发布。
